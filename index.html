@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>A-Level Test Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script>
+        // Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyDSon8wPnSDTJlxgUVQhUAqfAI5_Gtyaqo",
+            authDomain: "test-tracker-e4344.firebaseapp.com",
+            databaseURL: "https://test-tracker-e4344-default-rtdb.firebaseio.com",
+            projectId: "test-tracker-e4344",
+            storageBucket: "test-tracker-e4344.firebasestorage.app",
+            messagingSenderId: "200707831205",
+            appId: "1:200707831205:web:124bd8b0368f2223e4644c"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // State
+        let state = {
+            user1Name: 'Student 1',
+            user2Name: 'Student 2',
+            tests: [],
+            connected: true
+        };
+
+        // Listen to Firebase
+        db.ref('user1Name').on('value', (snapshot) => {
+            if (snapshot.val()) {
+                state.user1Name = snapshot.val();
+                render();
+            }
+        });
+
+        db.ref('user2Name').on('value', (snapshot) => {
+            if (snapshot.val()) {
+                state.user2Name = snapshot.val();
+                render();
+            }
+        });
+
+        db.ref('tests').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                state.tests = Object.keys(data).map(key => ({
+                    id: key,
+                    ...data[key]
+                }));
+            } else {
+                state.tests = [];
+            }
+            render();
+        });
+
+        // Functions
+        function saveName(nameType, value) {
+            db.ref(nameType).set(value);
+        }
+
+        function addTest() {
+            const newTestId = Date.now().toString();
+            const newTest = {
+                date: new Date().toISOString().split('T')[0],
+                subject: '',
+                user1Score: 0,
+                user2Score: 0
+            };
+            db.ref(`tests/${newTestId}`).set(newTest);
+        }
+
+        function deleteTest(id) {
+            db.ref(`tests/${id}`).remove();
+        }
+
+        function updateTest(id, field, value) {
+            db.ref(`tests/${id}`).update({ [field]: value });
+        }
+
+        function calculatePoints() {
+            let user1Points = 0;
+            let user2Points = 0;
+            
+            state.tests.forEach(test => {
+                if (test.user1Score > test.user2Score) user1Points++;
+                else if (test.user2Score > test.user1Score) user2Points++;
+            });
+            
+            return { user1Points, user2Points };
+        }
+
+        // Render function
+        function render() {
+            const points = calculatePoints();
+            const leader = points.user1Points > points.user2Points ? state.user1Name : 
+                          points.user2Points > points.user1Points ? state.user2Name : 'Tie';
+
+            const sortedTests = [...state.tests].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            document.getElementById('app').innerHTML = `
+                <div class="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50 p-8">
+                    <div class="max-w-7xl mx-auto">
+                        <!-- Connection Status -->
+                        <div class="flex justify-end mb-4">
+                            <div class="flex items-center gap-2 px-4 py-2 rounded-full bg-green-100 text-green-700">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                                </svg>
+                                <span class="text-sm font-medium">Connected</span>
+                            </div>
+                        </div>
+
+                        <!-- Header -->
+                        <div class="text-center mb-8">
+                            <h1 class="text-5xl font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent mb-2">
+                                A-Level Test Tracker
+                            </h1>
+                            <p class="text-gray-600">Track your progress and compete with your classmate</p>
+                        </div>
+
+                        <!-- Leaderboard Banner -->
+                        <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-3xl p-8 mb-8 shadow-2xl">
+                            <div class="flex items-center justify-between text-white">
+                                <div class="flex items-center gap-4">
+                                    <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 19a2 2 0 01-2-2V7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2M5 19l2-4M5 19h14m-9-4h4M19 19l-2-4" />
+                                    </svg>
+                                    <div>
+                                        <h2 class="text-3xl font-bold">
+                                            ${leader === 'Tie' ? "It's a Tie!" : `${leader} is Leading!`}
+                                        </h2>
+                                        <p class="text-indigo-100 text-lg">
+                                            ${state.user1Name}: ${points.user1Points} points • ${state.user2Name}: ${points.user2Points} points
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-5xl font-bold">${Math.max(points.user1Points, points.user2Points)}</div>
+                                    <div class="text-indigo-100">wins</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Name Editors -->
+                        <div class="bg-white rounded-2xl shadow-lg p-6 mb-8">
+                            <div class="grid grid-cols-2 gap-6">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Your Name</label>
+                                    <input
+                                        type="text"
+                                        id="user1Name"
+                                        value="${state.user1Name}"
+                                        onchange="saveName('user1Name', this.value)"
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Friend's Name</label>
+                                    <input
+                                        type="text"
+                                        id="user2Name"
+                                        value="${state.user2Name}"
+                                        onchange="saveName('user2Name', this.value)"
+                                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Test Results Table -->
+                        <div class="bg-white rounded-2xl shadow-lg p-6 mb-8">
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="text-2xl font-bold text-gray-800">Test Results</h2>
+                                <button
+                                    onclick="addTest()"
+                                    class="flex items-center gap-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white px-4 py-2 rounded-lg hover:from-indigo-600 hover:to-purple-600 transition-all shadow-md"
+                                >
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                    </svg>
+                                    Add Test
+                                </button>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full">
+                                    <thead>
+                                        <tr class="border-b-2 border-gray-200">
+                                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Date</th>
+                                            <th class="text-left py-4 px-4 font-semibold text-gray-700">Subject</th>
+                                            <th class="text-center py-4 px-4 font-semibold text-indigo-600">${state.user1Name}</th>
+                                            <th class="text-center py-4 px-4 font-semibold text-purple-600">${state.user2Name}</th>
+                                            <th class="text-center py-4 px-4 font-semibold text-gray-700">Winner</th>
+                                            <th class="text-center py-4 px-4 font-semibold text-gray-700">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        ${sortedTests.map(test => {
+                                            const winner = test.user1Score > test.user2Score ? state.user1Name :
+                                                          test.user2Score > test.user1Score ? state.user2Name : 'Tie';
+                                            
+                                            return `
+                                                <tr class="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                                                    <td class="py-4 px-4">
+                                                        <input
+                                                            type="date"
+                                                            value="${test.date}"
+                                                            onchange="updateTest('${test.id}', 'date', this.value)"
+                                                            class="px-2 py-1 border border-gray-200 rounded focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                                        />
+                                                    </td>
+                                                    <td class="py-4 px-4">
+                                                        <input
+                                                            type="text"
+                                                            value="${test.subject}"
+                                                            onchange="updateTest('${test.id}', 'subject', this.value)"
+                                                            placeholder="Enter subject"
+                                                            class="w-full px-2 py-1 border border-gray-200 rounded focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                                                        />
+                                                    </td>
+                                                    <td class="py-4 px-4">
+                                                        <input
+                                                            type="number"
+                                                            value="${test.user1Score}"
+                                                            onchange="updateTest('${test.id}', 'user1Score', parseInt(this.value) || 0)"
+                                                            class="w-20 mx-auto block text-center px-2 py-1 border border-gray-200 rounded focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-semibold text-indigo-600"
+                                                            min="0"
+                                                            max="100"
+                                                        />
+                                                    </td>
+                                                    <td class="py-4 px-4">
+                                                        <input
+                                                            type="number"
+                                                            value="${test.user2Score}"
+                                                            onchange="updateTest('${test.id}', 'user2Score', parseInt(this.value) || 0)"
+                                                            class="w-20 mx-auto block text-center px-2 py-1 border border-gray-200 rounded focus:ring-2 focus:ring-purple-500 focus:border-transparent font-semibold text-purple-600"
+                                                            min="0"
+                                                            max="100"
+                                                        />
+                                                    </td>
+                                                    <td class="py-4 px-4 text-center">
+                                                        <span class="px-3 py-1 rounded-full text-sm font-semibold ${
+                                                            winner === state.user1Name ? 'bg-indigo-100 text-indigo-700' :
+                                                            winner === state.user2Name ? 'bg-purple-100 text-purple-700' :
+                                                            'bg-gray-100 text-gray-700'
+                                                        }">
+                                                            ${winner}
+                                                        </span>
+                                                    </td>
+                                                    <td class="py-4 px-4 text-center">
+                                                        <button
+                                                            onclick="deleteTest('${test.id}')"
+                                                            class="text-red-500 hover:text-red-700 transition-colors"
+                                                        >
+                                                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            `;
+                                        }).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- Progress Chart -->
+                        <div class="bg-white rounded-2xl shadow-lg p-6">
+                            <div class="flex items-center gap-2 mb-6">
+                                <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                                </svg>
+                                <h2 class="text-2xl font-bold text-gray-800">Progress Over Time</h2>
+                            </div>
+                            <canvas id="progressChart" height="100"></canvas>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Update chart
+            updateChart();
+        }
+
+        function updateChart() {
+            const canvas = document.getElementById('progressChart');
+            if (!canvas) return;
+
+            const ctx = canvas.getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (window.myChart) {
+                window.myChart.destroy();
+            }
+
+            const sortedTests = [...state.tests].sort((a, b) => new Date(a.date) - new Date(b.date));
+            
+            const chartData = {
+                labels: sortedTests.map(test => {
+                    const date = new Date(test.date);
+                    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+                }),
+                datasets: [
+                    {
+                        label: state.user1Name,
+                        data: sortedTests.map(test => test.user1Score),
+                        borderColor: '#6366f1',
+                        backgroundColor: 'rgba(99, 102, 241, 0.1)',
+                        borderWidth: 3,
+                        tension: 0.4,
+                        pointRadius: 5,
+                        pointHoverRadius: 7
+                    },
+                    {
+                        label: state.user2Name,
+                        data: sortedTests.map(test => test.user2Score),
+                        borderColor: '#a855f7',
+                        backgroundColor: 'rgba(168, 85, 247, 0.1)',
+                        borderWidth: 3,
+                        tension: 0.4,
+                        pointRadius: 5,
+                        pointHoverRadius: 7
+                    }
+                ]
+            };
+
+            window.myChart = new Chart(ctx, {
+                type: 'line',
+                data: chartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            grid: {
+                                color: '#e5e7eb'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                color: '#e5e7eb'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    }
+                }
+            });
+        }
+
+        // Initial render
+        render();
+    </script>
+</body>
+</html>
